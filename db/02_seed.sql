@@ -178,5 +178,60 @@ WHERE o.StatusId = 3
 GROUP BY o.OrderId, p.Method, o.ClosedAt;
 GO
 
+
+/* =====================================================================
+   EDGE CASES
+   Special rows used to test views, procedures and reports.
+   ===================================================================== */
+
+-- EDGE CASE: unavailable menu item (IsAvailable = 0).
+-- It was sold in the past (order 18), so it is kept, not deleted.
+INSERT INTO dbo.MenuItems (CategoryId, Name, Description, Price, IsAvailable)
+VALUES (4, N'Sallatë me ton', N'Tuna salad – removed from the menu', 4.50, 0);  -- 15
+GO
+
+-- EDGE CASE: menu item that was never ordered (no rows in OrderItems).
+INSERT INTO dbo.MenuItems (CategoryId, Name, Description, Price, IsAvailable)
+VALUES (2, N'Supë me perime', N'Vegetable soup', 2.80, 1);  -- 16
+GO
+
+-- EDGE CASE: inactive waiter (IsActive = 0) – left the restaurant,
+-- but keeps the old orders they served (order 18).
+INSERT INTO dbo.Employees (FirstName, LastName, Email, Phone, Role, HireDate, IsActive)
+VALUES (N'Leutrim', N'Osmani', N'leutrim.osmani@restaurant.test', N'+383 49 666 701', N'Waiter', '2022-09-01', 0);  -- 11
+GO
+
+INSERT INTO dbo.Orders (TableId, EmployeeId, StatusId, OrderDate, ClosedAt)
+VALUES (4, 10, 4, '2026-12-01 19:00', '2026-12-01 19:10'),  -- 16 EDGE CASE: cancelled order (no payment)
+       (6,  3, 1, '2026-12-03 20:15', NULL),                -- 17 EDGE CASE: Open order without payment
+       (8, 11, 3, '2026-11-20 19:30', '2026-11-20 20:40'),  -- 18 EDGE CASE: paid order served by the inactive waiter, contains the unavailable item
+       (9,  5, 3, '2026-11-30 13:00', '2026-11-30 13:45');  -- 19 EDGE CASE: already-paid order – used later to show that paying it again fails (EXEC usp_PayOrder)
+GO
+
+INSERT INTO dbo.OrderItems (OrderId, MenuItemId, Qty, UnitPrice, Note)
+SELECT v.OrderId, v.MenuItemId, v.Qty, m.Price, v.Note
+FROM (VALUES
+        (16,  3, 1, N'Customer left before it was made'),
+        (16, 13, 1, NULL),
+        (17,  6, 1, NULL),
+        (17, 14, 1, NULL),
+        (18, 15, 1, NULL),   -- the item that is now unavailable
+        (18,  1, 1, NULL),
+        (19,  2, 2, NULL),
+        (19, 13, 2, NULL)
+     ) AS v (OrderId, MenuItemId, Qty, Note)
+JOIN dbo.MenuItems AS m ON m.MenuItemId = v.MenuItemId;
+GO
+
+-- Payments for the two paid edge-case orders (18 and 19), exact totals.
+INSERT INTO dbo.Payments (OrderId, Amount, Method, PaidAt)
+SELECT o.OrderId, SUM(oi.Qty * oi.UnitPrice), p.Method, o.ClosedAt
+FROM (VALUES (18, N'Cash'), (19, N'Card')) AS p (OrderId, Method)
+JOIN dbo.Orders     AS o  ON o.OrderId  = p.OrderId
+JOIN dbo.OrderItems AS oi ON oi.OrderId = o.OrderId
+WHERE o.StatusId = 3
+GROUP BY o.OrderId, p.Method, o.ClosedAt;
+GO
+
 PRINT 'RestaurantDB seed data inserted.';
 GO
