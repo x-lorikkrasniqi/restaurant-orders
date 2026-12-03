@@ -1,0 +1,4 @@
+# Copy this file to application-dev.properties and fill in your local values.
+spring.datasource.url=jdbc:sqlserver://localhost:1433;databaseName=RestaurantDB;encrypt=true;trustServerCertificate=true
+spring.datasource.username=sa
+spring.datasource.password=CHANGE_ME
