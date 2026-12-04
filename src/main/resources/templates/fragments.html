@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- Generic table for a List<Map<String,Object>>: column names come from the first row -->
+<div th:fragment="rows(rows)">
+    <p th:if="${#lists.isEmpty(rows)}" class="empty">No rows.</p>
+    <table th:unless="${#lists.isEmpty(rows)}">
+        <thead>
+        <tr><th th:each="col : ${rows[0].keySet()}" th:text="${col}">Column</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}">
+            <td th:each="col : ${row.keySet()}" th:text="${row.get(col)}">value</td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

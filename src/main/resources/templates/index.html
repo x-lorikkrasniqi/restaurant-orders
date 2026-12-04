@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Restaurant Orders – Test page</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<h1>Restaurant Orders – Test page</h1>
+<nav><a href="/">Home</a></nav>
+
+<h2>Menu <small>(EXEC usp_MenuItem_GetAll)</small></h2>
+<div th:replace="~{fragments :: rows(${menu})}"></div>
+
+<h2>Open orders <small>(SELECT * FROM vw_OpenOrders)</small></h2>
+<div th:replace="~{fragments :: rows(${openOrders})}"></div>
+</body>
+</html>
