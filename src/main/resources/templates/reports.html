@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Restaurant Orders – Reports</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<h1>Reports</h1>
+<nav><a href="/">Home</a><a href="/reports">Reports</a></nav>
+<p class="empty">The queries are read from db/03_logic.sql and run as they are.</p>
+
+<section th:each="report : ${reports}">
+    <h2 th:text="${report.key}">Report</h2>
+    <div th:replace="~{fragments :: rows(${report.value})}"></div>
+</section>
+</body>
+</html>

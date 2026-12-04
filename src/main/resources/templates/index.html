@@ -7,12 +7,27 @@
 </head>
 <body>
 <h1>Restaurant Orders – Test page</h1>
-<nav><a href="/">Home</a></nav>
+<nav><a href="/">Home</a><a href="/reports">Reports</a></nav>
+
+<p th:if="${success}" class="msg ok" th:text="${success}">Paid.</p>
+<p th:if="${error}" class="msg err" th:text="${error}">Error.</p>
 
 <h2>Menu <small>(EXEC usp_MenuItem_GetAll)</small></h2>
 <div th:replace="~{fragments :: rows(${menu})}"></div>
 
 <h2>Open orders <small>(SELECT * FROM vw_OpenOrders)</small></h2>
 <div th:replace="~{fragments :: rows(${openOrders})}"></div>
+
+<h2>Pay order <small>(EXEC usp_PayOrder)</small></h2>
+<form method="post" action="/pay">
+    <label>OrderId <input type="number" name="orderId" min="1" required></label>
+    <label>Method
+        <select name="method">
+            <option>Cash</option>
+            <option>Card</option>
+        </select>
+    </label>
+    <button type="submit">Pay</button>
+</form>
 </body>
 </html>
