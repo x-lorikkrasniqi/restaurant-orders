@@ -161,3 +161,74 @@ BEGIN
     ORDER BY c.Name, m.Name;
 END;
 GO
+
+
+/* =====================================================================
+   STORED PROCEDURE – usp_PayOrder
+   Pays an order in one transaction: checks the order, calculates the
+   total from OrderItems, inserts the payment and closes the order.
+   If any step fails, everything is rolled back and the error is
+   re-thrown to the caller. Error numbers:
+     50010 Order not found              50013 Method must be Cash or Card
+     50011 Order is already paid        50014 Order has no items
+     50012 Order is cancelled
+   ===================================================================== */
+CREATE OR ALTER PROCEDURE dbo.usp_PayOrder
+    @OrderId  INT,
+    @Method   NVARCHAR(10)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    DECLARE @Status NVARCHAR(20),
+            @Total  DECIMAL(10,2);
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- UPDLOCK: no one else can pay the same order at the same time
+        SELECT  @Status = s.Name
+        FROM    dbo.Orders        AS o WITH (UPDLOCK, HOLDLOCK)
+        JOIN    dbo.OrderStatuses AS s ON s.StatusId = o.StatusId
+        WHERE   o.OrderId = @OrderId;
+
+        IF @Status IS NULL
+            THROW 50010, 'Order not found', 1;
+
+        IF @Status = N'Paid'
+            THROW 50011, 'Order is already paid', 1;
+
+        IF @Status = N'Cancelled'
+            THROW 50012, 'Order is cancelled', 1;
+
+        -- Only Open or Served orders reach this point
+        IF @Method IS NULL OR @Method NOT IN (N'Cash', N'Card')
+            THROW 50013, 'Method must be Cash or Card', 1;
+
+        SELECT  @Total = SUM(Qty * UnitPrice)
+        FROM    dbo.OrderItems
+        WHERE   OrderId = @OrderId;
+
+        IF @Total IS NULL OR @Total <= 0
+            THROW 50014, 'Order has no items', 1;
+
+        INSERT INTO dbo.Payments (OrderId, Amount, Method, PaidAt)
+        VALUES (@OrderId, @Total, @Method, SYSDATETIME());
+
+        UPDATE  dbo.Orders
+        SET     StatusId = (SELECT StatusId FROM dbo.OrderStatuses WHERE Name = N'Paid'),
+                ClosedAt = SYSDATETIME()
+        WHERE   OrderId  = @OrderId;
+
+        COMMIT TRANSACTION;
+
+        SELECT @OrderId AS OrderId, @Total AS Amount, @Method AS Method;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
