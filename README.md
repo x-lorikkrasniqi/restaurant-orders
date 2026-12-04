@@ -2,8 +2,43 @@
 
 Lorik Krasniqi · Software Engineering · Cacttus Education 2026–2027 · Final Project Phase 1
 
-A database for a restaurant that today tracks orders on paper. It manages the menu and its categories, the dining tables, the waiters and managers, the orders with their items, and the payments.
+Restaurant Orders replaces the paper order block of a small restaurant with a SQL Server database (`RestaurantDB`). It manages the menu and its categories, the dining tables, the waiters and managers, the orders with their items, and the payments. Order totals are always calculated from the stored items, and a stored procedure pays an order inside one transaction. Report queries show revenue per category, the best waiters, items that were never ordered, the top items per category and orders above the average value. The Phase 1 document is in `docs/Phase1_Lorik_Krasniqi.docx`.
 
-## How to run
+## Requirements
 
-Steps will be added when the scripts are finished.
+- Docker Desktop
+- A SQL client (Azure Data Studio, DataGrip, VS Code with the mssql extension) or the `sqlcmd` that ships inside the container
+
+## 1. Start SQL Server in Docker (Apple Silicon)
+
+SQL Server has no ARM image, so on an Apple Silicon Mac it must run with `--platform linux/amd64`.
+Replace `<YourPassword>` with your own strong password (at least 8 characters, upper case, lower case, digit and symbol).
+
+```bash
+docker run --platform linux/amd64 \
+  -e "ACCEPT_EULA=Y" \
+  -e "MSSQL_SA_PASSWORD=<YourPassword>" \
+  -p 1433:1433 \
+  --name sqlserver \
+  -d mcr.microsoft.com/mssql/server:2022-latest
+```
+
+## 2. Run the scripts in this order
+
+| Step | Script              | What it does                                                               |
+|------|---------------------|----------------------------------------------------------------------------|
+| 1    | `db/01_schema.sql`  | Drops and re-creates `RestaurantDB` with all tables and named constraints  |
+| 2    | `db/02_seed.sql`    | Inserts the test data, including edge cases                                |
+| 3    | `db/03_logic.sql`   | Creates views and stored procedures, runs the reports and the EXEC calls   |
+
+With `sqlcmd` inside the container:
+
+```bash
+for f in 01_schema 02_seed 03_logic; do
+  docker cp db/$f.sql sqlserver:/tmp/$f.sql
+  docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd \
+    -S localhost -U sa -P "<YourPassword>" -C -b -i /tmp/$f.sql
+done
+```
+
+The last statement of `03_logic.sql` tries to pay order 19, which is already paid. It fails **on purpose** with `Order is already paid`, which shows the error handling of `usp_PayOrder`.
