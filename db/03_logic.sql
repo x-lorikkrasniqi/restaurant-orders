@@ -232,3 +232,113 @@ BEGIN
     END CATCH
 END;
 GO
+
+
+/* =====================================================================
+   REPORTS
+   Revenue = money actually received, so only Paid orders are counted.
+   ===================================================================== */
+
+-- REPORT 1 (JOIN + GROUP BY)
+-- Question: How much revenue does each menu category bring in?
+SELECT  c.Name                                AS Category,
+        SUM(oi.Qty)                           AS ItemsSold,
+        CAST(SUM(oi.Qty * oi.UnitPrice) AS DECIMAL(10,2)) AS Revenue
+FROM    dbo.OrderItems    AS oi
+JOIN    dbo.Orders        AS o ON o.OrderId    = oi.OrderId
+JOIN    dbo.OrderStatuses AS s ON s.StatusId   = o.StatusId
+JOIN    dbo.MenuItems     AS m ON m.MenuItemId = oi.MenuItemId
+JOIN    dbo.Categories    AS c ON c.CategoryId = m.CategoryId
+WHERE   s.Name = N'Paid'
+GROUP BY c.Name
+ORDER BY Revenue DESC;
+GO
+
+-- REPORT 2 (HAVING)
+-- Question: Which waiters brought in more than 30.00 EUR of revenue?
+SELECT  e.FirstName + N' ' + e.LastName       AS Waiter,
+        COUNT(*)                              AS PaidOrders,
+        SUM(p.Amount)                         AS Revenue
+FROM    dbo.Payments  AS p
+JOIN    dbo.Orders    AS o ON o.OrderId    = p.OrderId
+JOIN    dbo.Employees AS e ON e.EmployeeId = o.EmployeeId
+WHERE   e.Role = N'Waiter'
+GROUP BY e.EmployeeId, e.FirstName, e.LastName
+HAVING  SUM(p.Amount) > 30.00
+ORDER BY Revenue DESC;
+GO
+
+-- REPORT 3 (LEFT JOIN)
+-- Question: Which menu items have never been ordered?
+SELECT  m.MenuItemId,
+        m.Name,
+        c.Name                                AS Category,
+        m.Price
+FROM        dbo.MenuItems  AS m
+JOIN        dbo.Categories AS c  ON c.CategoryId  = m.CategoryId
+LEFT JOIN   dbo.OrderItems AS oi ON oi.MenuItemId = m.MenuItemId
+WHERE   oi.OrderItemId IS NULL;
+GO
+
+-- REPORT 4 (ROW_NUMBER)
+-- Question: What are the top 3 best-selling items (by quantity) in each category?
+WITH ItemSales AS
+(
+    SELECT  c.Name        AS Category,
+            m.Name        AS MenuItem,
+            SUM(oi.Qty)   AS QtySold,
+            ROW_NUMBER() OVER (PARTITION BY c.CategoryId
+                               ORDER BY SUM(oi.Qty) DESC, m.Name) AS RankInCategory
+    FROM    dbo.OrderItems    AS oi
+    JOIN    dbo.Orders        AS o ON o.OrderId    = oi.OrderId
+    JOIN    dbo.OrderStatuses AS s ON s.StatusId   = o.StatusId
+    JOIN    dbo.MenuItems     AS m ON m.MenuItemId = oi.MenuItemId
+    JOIN    dbo.Categories    AS c ON c.CategoryId = m.CategoryId
+    WHERE   s.Name = N'Paid'
+    GROUP BY c.CategoryId, c.Name, m.MenuItemId, m.Name
+)
+SELECT  Category, RankInCategory, MenuItem, QtySold
+FROM    ItemSales
+WHERE   RankInCategory <= 3
+ORDER BY Category, RankInCategory;
+GO
+
+-- REPORT 5 (CTE)
+-- Question: Which paid orders are worth more than the average paid order?
+WITH PaidOrders AS
+(
+    SELECT  OrderId, OrderDate, TableNumber, WaiterName, Total
+    FROM    dbo.vw_OrderTotals
+    WHERE   Status = N'Paid'
+),
+AverageOrder AS
+(
+    SELECT  CAST(AVG(Total) AS DECIMAL(10,2)) AS AvgTotal
+    FROM    PaidOrders
+)
+SELECT  po.OrderId, po.OrderDate, po.TableNumber, po.WaiterName,
+        po.Total, a.AvgTotal
+FROM    PaidOrders   AS po
+CROSS JOIN AverageOrder AS a
+WHERE   po.Total > a.AvgTotal
+ORDER BY po.Total DESC;
+GO
+
+
+/* =====================================================================
+   EXEC CALLS – demonstrate the procedures
+   ===================================================================== */
+
+-- Show the whole menu
+EXEC dbo.usp_MenuItem_GetAll;
+GO
+
+-- Pay the open order 17 by card (works: status becomes Paid, payment is inserted)
+EXEC dbo.usp_PayOrder @OrderId = 17, @Method = N'Card';
+GO
+
+-- EXPECTED FAILURE (on purpose): order 19 is already paid, so this call
+-- throws 'Order is already paid' (50011) and the transaction is rolled back.
+-- It is the last statement in the script, so nothing after it is skipped.
+EXEC dbo.usp_PayOrder @OrderId = 19, @Method = N'Cash';
+GO
