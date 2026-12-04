@@ -42,3 +42,23 @@ done
 ```
 
 The last statement of `03_logic.sql` tries to pay order 19, which is already paid. It fails **on purpose** with `Order is already paid`, which shows the error handling of `usp_PayOrder`.
+
+## Optional test page (not part of Phase 1)
+
+A minimal Spring Boot page (Java 25, Maven, JdbcTemplate, Thymeleaf) to try the database in a browser. It only calls the existing views and procedures; all logic stays in SQL.
+
+1. Run the three scripts above so `RestaurantDB` exists.
+2. Give the app the database password, either way:
+   - copy `src/main/resources/application-dev.properties.example` to `application-dev.properties` (git-ignored) and fill in your password, or
+   - set the environment variable: `export DB_PASSWORD='<YourPassword>'`
+3. Start it from the project root:
+
+   ```bash
+   ./mvnw spring-boot:run
+   ```
+
+4. Open <http://localhost:8080>:
+   - `/`: the menu (`usp_MenuItem_GetAll`), open orders (`vw_OpenOrders`) and a **Pay order** form (`usp_PayOrder`). Paying order 19 shows the red error `Order is already paid`.
+   - `/reports`: the 5 report queries, read directly from `db/03_logic.sql`.
+
+Paying an order changes the data. Run the three scripts again to reset it.
